@@ -2,9 +2,10 @@
 
 ## Status
 
-- **Branch:** `feat/development-foundation`, off `main`. No `develop` branch exists yet.
+- **Branch:** `feat/development-supabase`, off `main` (Phase 0–1 were merged in PR #1). No `develop` branch exists yet.
 - **Done:** Phase 0 and Phase 1 (T1.1–T1.4).
-- **Next:** T2.1 (Supabase and Vercel setup).
+- **In progress:** T2.1. The code side is done and the local stack connects. It's waiting on the Supabase and Vercel dashboard setup and a preview deploy check.
+- **Next:** T2.2 (`puzzles` and `profiles` with row-level security).
 - **Not yet checked on a real device (from T0.2):** on-screen keys and letter boxes respond to phone taps, real Ctrl+R reloads without typing, and Firefox/Safari behave the same.
 
 ## Known issues and quirks
@@ -17,6 +18,7 @@ Record anything found but not fixed here, and remove it when it's fixed or sched
 - **A day with no puzzle breaks streaks.** The streak counts consecutive calendar days, so a gap in the schedule resets everyone. Authors should leave no gaps (T5.7); if that fails, the streak could count published days instead.
 - **Old wins don't count toward the streak.** Saves from before version 4 can't prove a win was the daily clue, so they're marked `solvedAsDaily: false`. Only example-puzzle saves exist, so nothing real is lost.
 - **Turkish glyphs in the font:** Special Elite may not include Ğ, Ş, İ and ı, so they could fall back to `monospace`. Check this in T5.6.
+- **Free Supabase projects pause** after about a week without activity. Resume them from the dashboard; a paused preview project breaks preview deploys once pages read from it (T2.3).
 - **Answers are visible in the page payload.** This is intentional (Decision 1), and it's why gating future puzzles (T1.2, T2.2) is the main protection against leaks.
 
 ## How to use this file
@@ -54,6 +56,9 @@ All decided on 2026-11-22 unless a date says otherwise.
 12. **`publishDate` is an ISO date or null** (2026-11-23). Null means a draft, matching `publish_date date null`. Getters return `PublishedCryptic` (`publishDate: string`), so components never handle a missing date. Each saved game keeps its `publishDate` for the archive and sync. Saves from before version 3 get it the next time the puzzle opens, since the migration can't know it.
 
 13. **Streak anchor** (2026-11-23). `computeStreak(games, today)` counts consecutive calendar days of daily solves ending today, or yesterday if today isn't solved yet, so the streak stays alive until today's clue is missed. On the client, today comes from the browser clock; the server version (T4.4) uses server time.
+14. **Two Supabase projects, `flas-kriptik-prod` and `flas-kriptik-preview`, in Frankfurt** (2026-11-23). Vercel Production uses prod and Vercel Preview uses preview; local work uses the CLI's Docker stack. One project would have been enough for now. Two give migrations a hosted staging step, keep test puzzles from `/yonetim` previews out of the real schedule, keep auth redirect URLs separate, and verify both environments from the start.
+15. **Env vars are set by hand in Vercel** (2026-11-23), not through the Supabase Marketplace integration, which wires one project into every environment. Only `NEXT_PUBLIC_SUPABASE_URL` and `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` exist; the secret and service-role keys are never used by the app. `lib/supabase/env.ts` validates them lazily, so builds and tests don't need them.
+16. **The Supabase CLI is a pinned devDependency** (2026-11-23), run as `npx supabase` or the `db:*` scripts, so every machine uses the same version.
 
 ## Target architecture
 
@@ -97,7 +102,7 @@ All decided on 2026-11-22 unless a date says otherwise.
 - [x] **T1.1 Istanbul date utilities** (`bf912b7`). Added a pure `lib/date.ts` (`istanbulDateOf`, `todayIstanbul(now?)`, `fromSlug` returns `null` for bad or impossible dates, `toSlug` throws on invalid ISO) with tests covering 23:59/00:01 and the year boundary.
 - [x] **T1.2 Real "today", gating and empty state** (`9808550`). Today is the Istanbul date, and `/` and `/kriptik/bugun` render per request. Slugs take a date or a puzzle `number` (`lib/cryptic/slug.ts`), and anything after today is a 404. With no puzzle today, `/` shows "Bugün dosya yok" and `/kriptik/bugun` redirects to `/`. Added `number` to `Cryptic`, a `server-only` repository and gated getters (`getPublishedByDate`, `getPublishedByNumber`, `checkAnswer`). Id slugs no longer work.
 - [x] **T1.3 Data model fields** (`7c6fece`). `date` became an ISO `publishDate` (null is a draft, validated with `z.iso.date()`), and pages receive `PublishedCryptic`. The share text is built by `lib/cryptic/share.ts` from `number`. Saved games store `publishDate` (store version 3, filled on the next open for older saves). Dates are shown with `formatDisplayDate`.
-- [x] **T1.4 Daily-solve streak and active-time timer.** Puzzle pages get `isDaily` from the server (`publishDate === today`), and a win saves `solvedAsDaily`. `lib/progress/streak.ts` counts consecutive daily solves (alive through yesterday). `useActiveTimer` counts time only while playing with the tab visible (`activeMs`). Store version 4. `DUMMY_STREAK` is gone; added `addDays`.
+- [x] **T1.4 Daily-solve streak and active-time timer** (`a399a23`). Puzzle pages get `isDaily` from the server (`publishDate === today`), and a win saves `solvedAsDaily`. `lib/progress/streak.ts` counts consecutive daily solves (alive through yesterday). `useActiveTimer` counts time only while playing with the tab visible (`activeMs`). Store version 4. `DUMMY_STREAK` is gone; added `addDays`.
 
 ### Phase 2: Supabase for puzzles (deploy early)
 
@@ -107,9 +112,10 @@ All decided on 2026-11-22 unless a date says otherwise.
     - environment variables (URL and anon/publishable key only)
     - `lib/supabase/{server,browser}.ts`
     - Vercel Preview and Production, each pointing at its own Supabase project
-  - **Done when:** a preview deploy renders the home page from Supabase.
+  - **Done when:** a preview deploy builds and renders the home page, and a server-side Supabase call reaches the local stack and the preview project (a throwaway check; pages read from Supabase in T2.3).
+  - **Progress:** added `@supabase/supabase-js`, `@supabase/ssr` and the `supabase` CLI; `supabase/config.toml`; `lib/supabase/{env,server,browser}.ts` with env tests; `.env.example`; `db:start`, `db:stop`, `db:reset` scripts. The local stack connects.
 - [ ] **T2.2 `puzzles` and `profiles` with row-level security (M). Depends on T2.1.**
-  - **What:** the migration and policies described above. `supabase/seed.sql` contains only the example puzzle. Add RLS tests (pgTAP or a script that uses the anon key).
+  - **What:** the migration and policies described above. `supabase/seed.sql` contains only the example puzzle. Hosted projects don't grant API access to new tables automatically, so each migration explicitly runs `enable row level security` and grants `anon` and `authenticated` only what they need. That way the local stack and the hosted projects behave the same. Add RLS tests (pgTAP or a script that uses the anon key).
   - **Done when:** the anon key can't read tomorrow's puzzle or a draft, and a player can't change their own role.
 - [ ] **T2.3 Swap the repository to Supabase (S–M). Depends on T2.2 and T1.2.**
   - **What:** map rows to `Cryptic`, validated with the schema. The example puzzle is kept only as seed and test data.
