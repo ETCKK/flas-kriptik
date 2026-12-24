@@ -3,8 +3,7 @@
 ## Status
 
 - **Branch:** `feat/development-supabase`, off `main` (Phase 0–1 were merged in PR #1). No `develop` branch exists yet.
-- **Done:** Phase 0 and Phase 1 (T1.1–T1.4).
-- **In progress:** T2.1. The code side is done and the local stack connects. It's waiting on the Supabase and Vercel dashboard setup and a preview deploy check.
+- **Done:** Phase 0, Phase 1 (T1.1–T1.4) and T2.1.
 - **Next:** T2.2 (`puzzles` and `profiles` with row-level security).
 - **Not yet checked on a real device (from T0.2):** on-screen keys and letter boxes respond to phone taps, real Ctrl+R reloads without typing, and Firefox/Safari behave the same.
 
@@ -18,6 +17,8 @@ Record anything found but not fixed here, and remove it when it's fixed or sched
 - **A day with no puzzle breaks streaks.** The streak counts consecutive calendar days, so a gap in the schedule resets everyone. Authors should leave no gaps (T5.7); if that fails, the streak could count published days instead.
 - **Old wins don't count toward the streak.** Saves from before version 4 can't prove a win was the daily clue, so they're marked `solvedAsDaily: false`. Only example-puzzle saves exist, so nothing real is lost.
 - **Turkish glyphs in the font:** Special Elite may not include Ğ, Ş, İ and ı, so they could fall back to `monospace`. Check this in T5.6.
+- **Preview deploys need a Vercel sign-in.** Deployment Protection is on (Vercel's default), so preview links show a login page to anyone outside the team, including scripts. Keep it on; the manual 375px check happens in a signed-in browser.
+- **The hosted REST root returns 401 with the publishable key.** Hosted projects show the schema listing only to the secret key, unlike the local stack. It's expected and doesn't affect table queries once T2.2 adds grants.
 - **Free Supabase projects pause** after about a week without activity. Resume them from the dashboard; a paused preview project breaks preview deploys once pages read from it (T2.3).
 - **Answers are visible in the page payload.** This is intentional (Decision 1), and it's why gating future puzzles (T1.2, T2.2) is the main protection against leaks.
 
@@ -106,14 +107,7 @@ All decided on 2026-11-22 unless a date says otherwise.
 
 ### Phase 2: Supabase for puzzles (deploy early)
 
-- [ ] **T2.1 Supabase and Vercel setup (M)**
-  - **What:**
-    - the Supabase CLI, a local stack, and `supabase/migrations/`
-    - environment variables (URL and anon/publishable key only)
-    - `lib/supabase/{server,browser}.ts`
-    - Vercel Preview and Production, each pointing at its own Supabase project
-  - **Done when:** a preview deploy builds and renders the home page, and a server-side Supabase call reaches the local stack and the preview project (a throwaway check; pages read from Supabase in T2.3).
-  - **Progress:** added `@supabase/supabase-js`, `@supabase/ssr` and the `supabase` CLI; `supabase/config.toml`; `lib/supabase/{env,server,browser}.ts` with env tests; `.env.example`; `db:start`, `db:stop`, `db:reset` scripts. The local stack connects.
+- [x] **T2.1 Supabase and Vercel setup** (`aa1d0f1`). Added `@supabase/supabase-js`, `@supabase/ssr` and the pinned `supabase` CLI, `supabase/config.toml`, the `db:*` scripts, `lib/supabase/{env,server,browser}.ts` (lazy, zod-checked env with tests) and `.env.example`. Supabase projects `flas-kriptik-prod` and `flas-kriptik-preview` (Frankfurt) are wired to Vercel Production and Preview. Checked: the preview deploy renders the home page, and the local stack and the preview project answer auth health and `getSession` with the publishable key.
 - [ ] **T2.2 `puzzles` and `profiles` with row-level security (M). Depends on T2.1.**
   - **What:** the migration and policies described above. `supabase/seed.sql` contains only the example puzzle. Hosted projects don't grant API access to new tables automatically, so each migration explicitly runs `enable row level security` and grants `anon` and `authenticated` only what they need. That way the local stack and the hosted projects behave the same. Add RLS tests (pgTAP or a script that uses the anon key).
   - **Done when:** the anon key can't read tomorrow's puzzle or a draft, and a player can't change their own role.
